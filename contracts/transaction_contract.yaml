@@ -1,0 +1,250 @@
+dataContractSpecification: 0.9.3
+id: transaction-events
+info:
+  title: Transaction Events
+  version: 1.0.0
+  owner: payments-team
+  description: >
+    Contract for financial transaction events published to the transactions topic.
+    This contract defines the expected shape, types, quality thresholds, and SLAs
+    for the event stream consumed by the fraud scoring pipeline.
+  contact:
+    name: Kelechi Odoemena
+    email: kelechiodoemen@gmail.com
+
+# ---------------------------------------------------------------------------
+# Schema definition
+# ---------------------------------------------------------------------------
+schema:
+  type: object
+  properties:
+
+    # --- Envelope fields ---
+    schema_version:
+      type: string
+      description: Schema version identifier
+      required: true
+      pattern: "^\\d+\\.\\d+$"
+
+    event_type:
+      type: string
+      description: Event discriminator
+      required: true
+      enum:
+        - transaction
+
+    event_time:
+      type: string
+      format: iso8601
+      description: ISO-8601 event timestamp
+      required: true
+
+    # --- Payload fields ---
+    payload:
+      type: object
+      required: true
+      properties:
+
+        transaction_id:
+          type: string
+          format: uuid
+          description: UUID v4 uniquely identifying this transaction
+          required: true
+
+        account_id:
+          type: string
+          description: Account identifier in ACCT-NNNNN format
+          required: true
+          pattern: "^ACCT-\\d{5}$"
+
+        timestamp:
+          type: string
+          format: iso8601
+          description: ISO-8601 timestamp of the transaction
+          required: true
+
+        amount:
+          type: number
+          description: Transaction amount (always positive)
+          required: true
+          minimum: 0
+
+        currency:
+          type: string
+          description: ISO-4217 currency code
+          required: true
+          enum:
+            - USD
+            - EUR
+            - GBP
+            - CAD
+            - AUD
+
+        merchant_category:
+          type: string
+          description: Merchant category code
+          required: true
+          enum:
+            - grocery
+            - restaurant
+            - gas_station
+            - online_retail
+            - electronics
+            - travel
+            - entertainment
+            - healthcare
+            - clothing
+            - utilities
+
+        merchant_name:
+          type: string
+          description: Display name of the merchant
+          required: true
+
+        location:
+          type: object
+          description: Geographic coordinates and country
+          required: true
+          properties:
+            lat:
+              type: number
+              description: Latitude in decimal degrees
+              required: true
+              minimum: -90
+              maximum: 90
+            lng:
+              type: number
+              description: Longitude in decimal degrees
+              required: true
+              minimum: -180
+              maximum: 180
+            country:
+              type: string
+              description: ISO-3166-1 alpha-2 country code
+              required: true
+
+        card_type:
+          type: string
+          description: Payment card network
+          required: true
+          enum:
+            - visa
+            - mastercard
+            - amex
+            - discover
+
+        is_online:
+          type: boolean
+          description: Whether the transaction was conducted online
+          required: true
+
+        fraud_label:
+          type: boolean
+          description: Ground-truth fraud label (injected by producer)
+          required: true
+
+        fraud_type:
+          type: string
+          description: Type of injected fraud pattern
+          required: false
+          nullable: true
+          enum:
+            - velocity_spike
+            - geo_impossible
+            - amount_anomaly
+
+# ---------------------------------------------------------------------------
+# Data quality expectations
+# ---------------------------------------------------------------------------
+quality:
+  - type: freshness
+    description: Events should arrive within 30 seconds of generation
+    threshold: 30s
+
+  - type: completeness
+    column: payload.transaction_id
+    description: Every event must have a transaction ID
+    threshold: 100%
+
+  - type: completeness
+    column: payload.account_id
+    description: Every event must have an account ID
+    threshold: 100%
+
+  - type: completeness
+    column: payload.amount
+    description: Every event must have an amount
+    threshold: 100%
+
+  - type: uniqueness
+    column: payload.transaction_id
+    description: Transaction IDs must be globally unique
+    threshold: 100%
+
+  - type: validity
+    column: payload.amount
+    description: Amount must be non-negative
+    rule: "value >= 0"
+
+  - type: validity
+    column: payload.location.lat
+    description: Latitude must be between -90 and 90
+    rule: "-90 <= value <= 90"
+
+  - type: validity
+    column: payload.location.lng
+    description: Longitude must be between -180 and 180
+    rule: "-180 <= value <= 180"
+
+# ---------------------------------------------------------------------------
+# Service-level agreements
+# ---------------------------------------------------------------------------
+sla:
+  - type: availability
+    threshold: 99.9%
+    description: >
+      The transactions topic should be available 99.9% of the time.
+
+  - type: latency
+    threshold: 5s
+    description: >
+      Events should be scored within 5 seconds of arriving on the
+      transactions topic (end-to-end streaming latency).
+
+  - type: throughput
+    threshold: 100 events/s
+    description: >
+      The pipeline should sustain at least 100 events per second
+      without backpressure or consumer lag growth.
+
+  - type: error_rate
+    threshold: 0.1%
+    description: >
+      No more than 0.1% of events should be routed to the dead letter
+      queue under normal operating conditions.
+
+# ---------------------------------------------------------------------------
+# Lineage and dependencies
+# ---------------------------------------------------------------------------
+lineage:
+  upstream:
+    - name: synthetic-producer
+      description: generate_transactions.py publishes to the transactions topic
+      type: producer
+
+  downstream:
+    - name: fraud-scoring-job
+      description: Spark Structured Streaming consumes and scores transactions
+      type: consumer
+
+    - name: scored-transactions-topic
+      description: Scored events published after fraud scoring
+      type: topic
+
+    - name: alerts-topic
+      description: Alert events for high-score transactions
+      type: topic
+
+    - name: warehouse
+      description: Postgres scored_transactions and alerts tables
+      type: database

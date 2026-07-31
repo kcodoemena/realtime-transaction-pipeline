@@ -350,6 +350,98 @@ with col_right:
 st.divider()
 render_alert_feed()
 
+
+# ---------------------------------------------------------------------------
+# Dead Letter Queue metrics
+# ---------------------------------------------------------------------------
+
+
+def render_dlq_metrics():
+    """Display Dead Letter Queue summary and recent errors."""
+    st.subheader("Dead Letter Queue (DLQ)")
+
+    # Summary counts
+    df_summary = run_query(
+        """
+        SELECT
+            COUNT(*) AS total_dlq,
+            COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '1 hour') AS last_hour,
+            COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours') AS last_24h
+        FROM dead_letter_events
+        """
+    )
+
+    if df_summary.empty or df_summary.iloc[0]["total_dlq"] == 0:
+        st.info("No dead letter events recorded. The pipeline is processing cleanly.")
+        return
+
+    row = df_summary.iloc[0]
+
+    col1, col2, col3 = st.columns(3)
+    col1.metric("Total DLQ Events", f"{int(row['total_dlq']):,}")
+    col2.metric("Last Hour", f"{int(row['last_hour']):,}")
+    col3.metric("Last 24 Hours", f"{int(row['last_24h']):,}")
+
+    # Error type breakdown
+    df_types = run_query(
+        """
+        SELECT
+            error_type,
+            COUNT(*) AS count,
+            MAX(created_at) AS last_seen
+        FROM dead_letter_events
+        GROUP BY error_type
+        ORDER BY count DESC
+        """
+    )
+
+    if not df_types.empty:
+        st.markdown("**Errors by Type**")
+        st.dataframe(
+            df_types.rename(columns={
+                "error_type": "Error Type",
+                "count": "Count",
+                "last_seen": "Last Seen",
+            }),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    # Recent DLQ entries
+    df_recent = run_query(
+        """
+        SELECT
+            dlq_id,
+            source_topic,
+            error_type,
+            error_reason,
+            pipeline_component,
+            created_at
+        FROM dead_letter_events
+        ORDER BY created_at DESC
+        LIMIT 10
+        """
+    )
+
+    if not df_recent.empty:
+        st.markdown("**Recent DLQ Entries**")
+        st.dataframe(
+            df_recent.rename(columns={
+                "dlq_id": "ID",
+                "source_topic": "Source Topic",
+                "error_type": "Error Type",
+                "error_reason": "Reason",
+                "pipeline_component": "Component",
+                "created_at": "Time",
+            }),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+
+st.divider()
+render_dlq_metrics()
+
 # Auto-refresh note
 st.caption(
     f"Dashboard refreshes on page reload. "

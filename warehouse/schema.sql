@@ -93,6 +93,30 @@ CREATE TABLE IF NOT EXISTS daily_aggregates (
 );
 
 -- ---------------------------------------------------------------------------
+-- Dead letter events: messages that failed parsing or validation
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS dead_letter_events (
+    dlq_id              SERIAL PRIMARY KEY,
+    source_topic        VARCHAR(100) NOT NULL,
+    source_partition    INTEGER,
+    source_offset       BIGINT,
+    original_message    TEXT NOT NULL,
+    error_type          VARCHAR(50) NOT NULL,
+    error_reason        TEXT NOT NULL,
+    pipeline_component  VARCHAR(100) NOT NULL DEFAULT 'unknown',
+    event_timestamp     TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Index for time-range queries on DLQ events
+CREATE INDEX IF NOT EXISTS idx_dlq_created_at
+    ON dead_letter_events (created_at);
+
+-- Index for filtering by error type
+CREATE INDEX IF NOT EXISTS idx_dlq_error_type
+    ON dead_letter_events (error_type, created_at);
+
+-- ---------------------------------------------------------------------------
 -- Reconciliation log: drift between stream and batch scoring
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS reconciliation_log (

@@ -43,6 +43,7 @@ services:
         condition: service_healthy
     environment:
       KAFKA_BROKERS: redpanda:9092
+      KAFKA_SCHEMAREGISTRY_URLS: http://redpanda:8081
       REDPANDA_ADMINAPI_URLS: http://redpanda:9644
     ports:
       - "8080:8080"
@@ -62,7 +63,8 @@ services:
       rpk topic create transactions --brokers redpanda:9092 --partitions 6 --replicas 1 || true
       rpk topic create scored_transactions --brokers redpanda:9092 --partitions 6 --replicas 1 || true
       rpk topic create alerts --brokers redpanda:9092 --partitions 3 --replicas 1 || true
-      echo 'Topics created.'
+      rpk topic create transactions.dlq --brokers redpanda:9092 --partitions 3 --replicas 1 || true
+      echo 'Topics created (including DLQ).'
       "
 
   # ---------------------------------------------------------------------------
