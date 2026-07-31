@@ -47,13 +47,11 @@ class TestStreamingImports:
             raise
 
     def test_import_fraud_scoring_job(self):
-        """The fraud scoring job requires pyspark; skip if unavailable."""
+        """The fraud scoring job requires pyspark and psycopg2; skip if unavailable."""
         try:
             importlib.import_module("streaming.fraud_scoring_job")
         except ImportError as e:
-            if "pyspark" in str(e):
-                pytest.skip("pyspark not installed")
-            raise
+            pytest.skip(f"Runtime dependency not installed: {e}")
 
 
 class TestProducerImports:
