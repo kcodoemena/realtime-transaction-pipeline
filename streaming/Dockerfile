@@ -6,7 +6,7 @@ USER root
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
-COPY fraud_scoring_job.py /app/fraud_scoring_job.py
+COPY *.py /app/
 
 # Download Kafka connector JARs for Spark
 RUN mkdir -p /opt/bitnami/spark/jars/extra && \

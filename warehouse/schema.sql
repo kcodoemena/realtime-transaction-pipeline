@@ -3,9 +3,8 @@
 -- Target: PostgreSQL 16
 -- ---------------------------------------------------------------------------
 
--- Create the Airflow metadata database (Postgres entrypoint runs as superuser)
-SELECT 'CREATE DATABASE airflow'
-WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'airflow')\gexec
+-- Note: the Airflow database is created by warehouse/init-airflow-db.sh
+-- which runs as 00_init_airflow_db.sh before this script (01_schema.sql).
 
 -- ---------------------------------------------------------------------------
 -- Scored transactions: every event with its computed features and fraud score

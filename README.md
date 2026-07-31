@@ -207,11 +207,17 @@ python contracts/validate_contract.py --file events.jsonl --verbose
 
 ## Roadmap
 
+- [x] Avro schema registry with backward compatibility enforcement.
+- [x] Dead letter queue for graceful handling of bad data.
+- [x] Event-level data contracts with quality and SLA definitions.
+- [x] CI/CD pipeline with linting, contract validation, and tests.
 - [ ] Swap rule-based scoring for a trained model served in-stream.
 - [ ] Add exactly-once semantics with idempotent sinks and document the guarantees.
 - [ ] Add Kafka Connect or dlt to sink into a cloud warehouse.
 - [ ] Integrate contract validation as a pre-publish step in the producer.
 - [ ] Add DLQ replay tooling for reprocessing corrected messages.
+- [ ] Add performance benchmarks and load-testing harness.
+- [ ] Terraform or Pulumi IaC for cloud deployment (AWS/GCP).
 
 ## Author
 
