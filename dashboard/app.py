@@ -11,13 +11,10 @@ Connects to the Postgres warehouse to read scored_transactions and alerts.
 """
 
 import os
-from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 import plotly.express as px
-import plotly.graph_objects as go
 import psycopg2
-from psycopg2.extras import RealDictCursor
 import streamlit as st
 
 # ---------------------------------------------------------------------------
@@ -398,11 +395,13 @@ def render_dlq_metrics():
     if not df_types.empty:
         st.markdown("**Errors by Type**")
         st.dataframe(
-            df_types.rename(columns={
-                "error_type": "Error Type",
-                "count": "Count",
-                "last_seen": "Last Seen",
-            }),
+            df_types.rename(
+                columns={
+                    "error_type": "Error Type",
+                    "count": "Count",
+                    "last_seen": "Last Seen",
+                }
+            ),
             use_container_width=True,
             hide_index=True,
         )
@@ -426,14 +425,16 @@ def render_dlq_metrics():
     if not df_recent.empty:
         st.markdown("**Recent DLQ Entries**")
         st.dataframe(
-            df_recent.rename(columns={
-                "dlq_id": "ID",
-                "source_topic": "Source Topic",
-                "error_type": "Error Type",
-                "error_reason": "Reason",
-                "pipeline_component": "Component",
-                "created_at": "Time",
-            }),
+            df_recent.rename(
+                columns={
+                    "dlq_id": "ID",
+                    "source_topic": "Source Topic",
+                    "error_type": "Error Type",
+                    "error_reason": "Reason",
+                    "pipeline_component": "Component",
+                    "created_at": "Time",
+                }
+            ),
             use_container_width=True,
             hide_index=True,
         )

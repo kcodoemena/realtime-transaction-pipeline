@@ -21,7 +21,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "streaming"))
 sys.modules.setdefault("confluent_kafka", mock.MagicMock())
 
 try:
-    from streaming.dlq import build_dlq_message, _truncate
+    from streaming.dlq import _truncate, build_dlq_message
 except TypeError:
     # Python < 3.10 does not support PEP 604 union types (int | None).
     # The DLQ module uses that syntax, so skip these tests on older runtimes.

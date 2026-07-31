@@ -82,7 +82,9 @@ def set_compatibility(registry_url: str, subject: str, level: str) -> bool:
         else:
             logger.warning(
                 "Failed to set compatibility for %s: %d %s",
-                subject, resp.status_code, resp.text,
+                subject,
+                resp.status_code,
+                resp.text,
             )
             return False
     except requests.exceptions.RequestException as e:
@@ -90,9 +92,7 @@ def set_compatibility(registry_url: str, subject: str, level: str) -> bool:
         return False
 
 
-def register_schema(
-    registry_url: str, subject: str, schema_path: Path
-) -> int | None:
+def register_schema(registry_url: str, subject: str, schema_path: Path) -> int | None:
     """
     Register an Avro schema with the registry.
 
@@ -123,20 +123,21 @@ def register_schema(
 
         if resp.status_code == 200:
             schema_id = resp.json().get("id")
-            logger.info(
-                "Registered %s -> schema ID %d", subject, schema_id
-            )
+            logger.info("Registered %s -> schema ID %d", subject, schema_id)
             return schema_id
         elif resp.status_code == 409:
             logger.warning(
                 "Schema for %s is incompatible with the current version: %s",
-                subject, resp.text,
+                subject,
+                resp.text,
             )
             return None
         else:
             logger.error(
                 "Failed to register %s: %d %s",
-                subject, resp.status_code, resp.text,
+                subject,
+                resp.status_code,
+                resp.text,
             )
             return None
 
@@ -188,9 +189,12 @@ def main():
         "--compatibility",
         default="BACKWARD",
         choices=[
-            "BACKWARD", "BACKWARD_TRANSITIVE",
-            "FORWARD", "FORWARD_TRANSITIVE",
-            "FULL", "FULL_TRANSITIVE",
+            "BACKWARD",
+            "BACKWARD_TRANSITIVE",
+            "FORWARD",
+            "FORWARD_TRANSITIVE",
+            "FULL",
+            "FULL_TRANSITIVE",
             "NONE",
         ],
         help="Compatibility level to set for each subject (default: BACKWARD)",
@@ -256,8 +260,10 @@ def main():
     print("=" * 60)
     for subject, result in results.items():
         status = (
-            f"ID {result}" if isinstance(result, int)
-            else "dry-run" if result == "dry-run"
+            f"ID {result}"
+            if isinstance(result, int)
+            else "dry-run"
+            if result == "dry-run"
             else "FAILED"
         )
         print(f"  {subject:<35} {status}")

@@ -1,0 +1,8 @@
+[lint]
+ignore = [
+    "BLE001",  # blind exceptions are intentional for resilient pipeline code
+    "SIM102",  # nested ifs kept for readability
+    "C408",    # dict() calls in plotly are idiomatic
+    "EXE001",  # shebangs present for documentation, executability managed by Docker
+    "RUF012",  # mutable class defaults are intentional for type maps
+]

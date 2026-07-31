@@ -12,18 +12,17 @@ All tasks are idempotent: re-running the DAG for the same date produces
 the same result without side effects.
 """
 
-from datetime import datetime, timedelta
 import json
 import logging
+import os
+from datetime import timedelta
 
+import psycopg2
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 from airflow.sensors.python import PythonSensor
 from airflow.utils.dates import days_ago
-
-import psycopg2
 from psycopg2.extras import RealDictCursor
-import os
 
 logger = logging.getLogger(__name__)
 
@@ -373,9 +372,7 @@ def run_data_quality_checks(**context) -> None:
             )
             oor = cur.fetchone()["out_of_range"]
             if oor > 0:
-                failures.append(
-                    f"Found {oor} rows with fraud_score outside [0, 1]"
-                )
+                failures.append(f"Found {oor} rows with fraud_score outside [0, 1]")
 
             # Check 5: event_time sanity
             cur.execute(
@@ -426,7 +423,6 @@ with DAG(
     catchup=False,
     tags=["reconciliation", "fraud", "data-quality"],
 ) as dag:
-
     # Sensor: wait for data to be available
     wait_for_data = PythonSensor(
         task_id="wait_for_data",

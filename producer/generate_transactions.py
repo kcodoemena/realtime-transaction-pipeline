@@ -18,13 +18,12 @@ import math
 import os
 import random
 import signal
-import sys
 import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from confluent_kafka import Producer, KafkaError
+from confluent_kafka import KafkaError, Producer
 from faker import Faker
 
 logging.basicConfig(
@@ -310,9 +309,7 @@ def create_producer(broker: str) -> Producer:
     return Producer(config)
 
 
-def publish_event(
-    producer: Producer, topic: str, event: dict[str, Any]
-) -> None:
+def publish_event(producer: Producer, topic: str, event: dict[str, Any]) -> None:
     """Serialize and publish a single event, keyed by account_id."""
     envelope = _wrap_envelope(event)
     key = event["account_id"]

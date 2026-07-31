@@ -33,11 +33,10 @@ import json
 import logging
 import os
 import signal
-import sys
 from datetime import datetime, timezone
 from typing import Any
 
-from confluent_kafka import Consumer, Producer, KafkaError
+from confluent_kafka import Consumer, KafkaError, Producer
 
 logging.basicConfig(
     level=logging.INFO,
@@ -115,17 +114,20 @@ class DLQHandler:
     ):
         self.dlq_topic = dlq_topic
         self.pipeline_component = pipeline_component
-        self._producer = Producer({
-            "bootstrap.servers": broker,
-            "client.id": f"dlq-producer-{pipeline_component}",
-            "acks": "all",
-            "retries": 3,
-            "retry.backoff.ms": 100,
-        })
+        self._producer = Producer(
+            {
+                "bootstrap.servers": broker,
+                "client.id": f"dlq-producer-{pipeline_component}",
+                "acks": "all",
+                "retries": 3,
+                "retry.backoff.ms": 100,
+            }
+        )
         self._dlq_count = 0
         logger.info(
             "DLQ handler initialized: topic=%s, component=%s",
-            dlq_topic, pipeline_component,
+            dlq_topic,
+            pipeline_component,
         )
 
     def send(
@@ -166,9 +168,7 @@ class DLQHandler:
 
         except Exception as e:
             # DLQ should never crash the main pipeline
-            logger.error(
-                "Failed to send message to DLQ (swallowed): %s", e
-            )
+            logger.error("Failed to send message to DLQ (swallowed): %s", e)
 
     def _delivery_callback(self, err: KafkaError | None, msg: Any) -> None:
         """Log DLQ delivery result."""
@@ -177,7 +177,9 @@ class DLQHandler:
         else:
             logger.debug(
                 "DLQ message delivered to %s [%d] @ %d",
-                msg.topic(), msg.partition(), msg.offset(),
+                msg.topic(),
+                msg.partition(),
+                msg.offset(),
             )
 
     def flush(self, timeout: float = 5.0) -> int:
@@ -209,12 +211,14 @@ class DLQMonitor:
         group_id: str = "dlq-monitor",
     ):
         self.dlq_topic = dlq_topic
-        self._consumer = Consumer({
-            "bootstrap.servers": broker,
-            "group.id": group_id,
-            "auto.offset.reset": "earliest",
-            "enable.auto.commit": True,
-        })
+        self._consumer = Consumer(
+            {
+                "bootstrap.servers": broker,
+                "group.id": group_id,
+                "auto.offset.reset": "earliest",
+                "enable.auto.commit": True,
+            }
+        )
         self._shutdown = False
 
     def run(self, max_messages: int | None = None) -> list[dict]:
@@ -231,8 +235,8 @@ class DLQMonitor:
         messages = []
         count = 0
 
-        signal.signal(signal.SIGINT, lambda *_: setattr(self, '_shutdown', True))
-        signal.signal(signal.SIGTERM, lambda *_: setattr(self, '_shutdown', True))
+        signal.signal(signal.SIGINT, lambda *_: setattr(self, "_shutdown", True))
+        signal.signal(signal.SIGTERM, lambda *_: setattr(self, "_shutdown", True))
 
         logger.info("DLQ Monitor started, consuming from %s", self.dlq_topic)
 
@@ -266,7 +270,9 @@ class DLQMonitor:
                 print(f"  Partition:  {dlq_entry.get('partition', 'N/A')}")
                 print(f"  Offset:     {dlq_entry.get('offset', 'N/A')}")
                 print(f"  Component:  {dlq_entry.get('pipeline_component', 'unknown')}")
-                print(f"  Original:   {_truncate(dlq_entry.get('original_message', ''), 200)}")
+                print(
+                    f"  Original:   {_truncate(dlq_entry.get('original_message', ''), 200)}"
+                )
                 print("-" * 70)
 
                 if max_messages is not None and count >= max_messages:

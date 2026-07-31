@@ -121,9 +121,7 @@ class ContractValidator:
     def _load_contract(self) -> dict:
         """Load and parse the contract YAML file."""
         if not self.contract_path.exists():
-            raise FileNotFoundError(
-                f"Contract file not found: {self.contract_path}"
-            )
+            raise FileNotFoundError(f"Contract file not found: {self.contract_path}")
         with open(self.contract_path) as f:
             return yaml.safe_load(f)
 
@@ -227,9 +225,7 @@ class ContractValidator:
 
             # Check format
             if "format" in field_schema and isinstance(value, str):
-                self._validate_format(
-                    value, field_schema["format"], field_path, result
-                )
+                self._validate_format(value, field_schema["format"], field_path, result)
 
     def _validate_type(
         self,
@@ -266,17 +262,13 @@ class ContractValidator:
                 r"[0-9a-f]{4}-[0-9a-f]{12}$"
             )
             if not re.match(uuid_pattern, value, re.IGNORECASE):
-                result.add_error(
-                    f"Invalid UUID format for {field_path}: '{value}'"
-                )
+                result.add_error(f"Invalid UUID format for {field_path}: '{value}'")
 
         elif fmt == "iso8601":
             # Basic ISO 8601 check (not exhaustive, but catches common issues)
             iso_pattern = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}"
             if not re.match(iso_pattern, value):
-                result.add_error(
-                    f"Invalid ISO-8601 format for {field_path}: '{value}'"
-                )
+                result.add_error(f"Invalid ISO-8601 format for {field_path}: '{value}'")
 
     def get_quality_rules(self) -> list[dict]:
         """Return the quality rules defined in the contract."""
@@ -371,7 +363,8 @@ def main():
         if args.verbose or not result.is_valid:
             txn_id = (
                 event.get("payload", {}).get("transaction_id", "unknown")
-                if isinstance(event, dict) else "unknown"
+                if isinstance(event, dict)
+                else "unknown"
             )
             status = "VALID" if result.is_valid else "INVALID"
             print(f"\n[{i}/{total}] {status} -- transaction_id: {txn_id}")
@@ -388,17 +381,25 @@ def main():
     print(f"  Total events:   {total}")
     print(f"  Valid:           {valid_count}")
     print(f"  Invalid:         {invalid_count}")
-    print(f"  Pass rate:       {valid_count / total * 100:.1f}%" if total > 0 else "  Pass rate:       N/A")
+    print(
+        f"  Pass rate:       {valid_count / total * 100:.1f}%"
+        if total > 0
+        else "  Pass rate:       N/A"
+    )
     print("=" * 50)
 
     # Print quality rules and SLAs
     if args.verbose:
         print("\n  Quality Rules:")
         for rule in validator.get_quality_rules():
-            print(f"    - [{rule.get('type')}] {rule.get('description', rule.get('column', ''))}: {rule.get('threshold', rule.get('rule', ''))}")
+            print(
+                f"    - [{rule.get('type')}] {rule.get('description', rule.get('column', ''))}: {rule.get('threshold', rule.get('rule', ''))}"
+            )
         print("\n  SLAs:")
         for sla in validator.get_sla_rules():
-            print(f"    - [{sla.get('type')}] {sla.get('description', '').strip()[:80]}: {sla.get('threshold')}")
+            print(
+                f"    - [{sla.get('type')}] {sla.get('description', '').strip()[:80]}: {sla.get('threshold')}"
+            )
 
     sys.exit(1 if invalid_count > 0 else 0)
 

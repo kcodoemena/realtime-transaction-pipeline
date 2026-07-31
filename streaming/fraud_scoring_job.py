@@ -17,26 +17,22 @@ Usage:
     spark-submit fraud_scoring_job.py
 """
 
-import json
 import logging
 import math
 import os
-from typing import Any, Iterator
-
-from pyspark.sql import SparkSession, DataFrame, Row
-from pyspark.sql import functions as F
-from pyspark.sql.types import (
-    StructType,
-    StructField,
-    StringType,
-    DoubleType,
-    BooleanType,
-    TimestampType,
-)
-from pyspark.sql.window import Window
 
 import psycopg2
 from psycopg2.extras import execute_values
+from pyspark.sql import DataFrame, Row, SparkSession
+from pyspark.sql import functions as F
+from pyspark.sql.types import (
+    BooleanType,
+    DoubleType,
+    StringType,
+    StructField,
+    StructType,
+)
+from pyspark.sql.window import Window
 
 logging.basicConfig(
     level=logging.INFO,
@@ -62,10 +58,10 @@ PG_PASSWORD = os.getenv("POSTGRES_PASSWORD", "pipeline_secret")
 PG_JDBC_URL = f"jdbc:postgresql://{PG_HOST}:{PG_PORT}/{PG_DB}"
 
 # Fraud scoring thresholds
-VELOCITY_THRESHOLD = 5          # transactions in window
-AMOUNT_STD_THRESHOLD = 3.0      # standard deviations above mean
-GEO_DISTANCE_THRESHOLD = 5000   # km in short time window
-ALERT_SCORE_THRESHOLD = 0.6     # score above this triggers alert
+VELOCITY_THRESHOLD = 5  # transactions in window
+AMOUNT_STD_THRESHOLD = 3.0  # standard deviations above mean
+GEO_DISTANCE_THRESHOLD = 5000  # km in short time window
+ALERT_SCORE_THRESHOLD = 0.6  # score above this triggers alert
 
 # Watermark delay for late events
 WATERMARK_DELAY = "30 seconds"
@@ -76,34 +72,49 @@ SLIDE_INTERVAL = "1 minute"
 # Schema for the transaction event payload
 # ---------------------------------------------------------------------------
 
-TRANSACTION_SCHEMA = StructType([
-    StructField("schema_version", StringType(), True),
-    StructField("event_type", StringType(), True),
-    StructField("event_time", StringType(), True),
-    StructField("payload", StructType([
-        StructField("transaction_id", StringType(), False),
-        StructField("account_id", StringType(), False),
-        StructField("timestamp", StringType(), False),
-        StructField("amount", DoubleType(), False),
-        StructField("currency", StringType(), True),
-        StructField("merchant_category", StringType(), True),
-        StructField("merchant_name", StringType(), True),
-        StructField("location", StructType([
-            StructField("lat", DoubleType(), True),
-            StructField("lng", DoubleType(), True),
-            StructField("country", StringType(), True),
-        ]), True),
-        StructField("card_type", StringType(), True),
-        StructField("is_online", BooleanType(), True),
-        StructField("fraud_label", BooleanType(), True),
-        StructField("fraud_type", StringType(), True),
-    ]), False),
-])
+TRANSACTION_SCHEMA = StructType(
+    [
+        StructField("schema_version", StringType(), True),
+        StructField("event_type", StringType(), True),
+        StructField("event_time", StringType(), True),
+        StructField(
+            "payload",
+            StructType(
+                [
+                    StructField("transaction_id", StringType(), False),
+                    StructField("account_id", StringType(), False),
+                    StructField("timestamp", StringType(), False),
+                    StructField("amount", DoubleType(), False),
+                    StructField("currency", StringType(), True),
+                    StructField("merchant_category", StringType(), True),
+                    StructField("merchant_name", StringType(), True),
+                    StructField(
+                        "location",
+                        StructType(
+                            [
+                                StructField("lat", DoubleType(), True),
+                                StructField("lng", DoubleType(), True),
+                                StructField("country", StringType(), True),
+                            ]
+                        ),
+                        True,
+                    ),
+                    StructField("card_type", StringType(), True),
+                    StructField("is_online", BooleanType(), True),
+                    StructField("fraud_label", BooleanType(), True),
+                    StructField("fraud_type", StringType(), True),
+                ]
+            ),
+            False,
+        ),
+    ]
+)
 
 
 # ---------------------------------------------------------------------------
 # Haversine UDF
 # ---------------------------------------------------------------------------
+
 
 def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     """Great-circle distance between two points in kilometres."""
@@ -124,16 +135,18 @@ def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 # Spark session
 # ---------------------------------------------------------------------------
 
+
 def create_spark_session() -> SparkSession:
     """Create a SparkSession configured for Kafka and Postgres."""
     return (
-        SparkSession.builder
-        .appName("FraudScoringJob")
+        SparkSession.builder.appName("FraudScoringJob")
         .config("spark.sql.shuffle.partitions", "6")
         .config("spark.sql.streaming.checkpointLocation", "/tmp/spark-checkpoints")
-        .config("spark.jars.packages",
-                "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.1,"
-                "org.postgresql:postgresql:42.7.2")
+        .config(
+            "spark.jars.packages",
+            "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.1,"
+            "org.postgresql:postgresql:42.7.2",
+        )
         .getOrCreate()
     )
 
@@ -142,11 +155,11 @@ def create_spark_session() -> SparkSession:
 # Read stream
 # ---------------------------------------------------------------------------
 
+
 def read_transactions(spark: SparkSession) -> DataFrame:
     """Read the raw transaction stream from Kafka/Redpanda."""
     raw = (
-        spark.readStream
-        .format("kafka")
+        spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", BROKER)
         .option("subscribe", INPUT_TOPIC)
         .option("startingOffsets", "latest")
@@ -156,8 +169,7 @@ def read_transactions(spark: SparkSession) -> DataFrame:
 
     # Parse JSON envelope and extract payload fields
     parsed = (
-        raw
-        .selectExpr("CAST(value AS STRING) as json_str")
+        raw.selectExpr("CAST(value AS STRING) as json_str")
         .select(F.from_json(F.col("json_str"), TRANSACTION_SCHEMA).alias("event"))
         .select(
             F.col("event.payload.transaction_id").alias("transaction_id"),
@@ -185,6 +197,7 @@ def read_transactions(spark: SparkSession) -> DataFrame:
 # Feature computation and scoring (per micro-batch)
 # ---------------------------------------------------------------------------
 
+
 def compute_features_and_score(batch_df: DataFrame, batch_id: int) -> None:
     """
     For each micro-batch:
@@ -209,23 +222,25 @@ def compute_features_and_score(batch_df: DataFrame, batch_id: int) -> None:
         .withColumn("prev_lat", F.lag("location_lat").over(account_window))
         .withColumn("prev_lng", F.lag("location_lng").over(account_window))
         # Transaction count and sum within this micro-batch per account
-        .withColumn("window_txn_count",
-                     F.count("*").over(
-                         account_window.rangeBetween(
-                             Window.unboundedPreceding, Window.currentRow
-                         )
-                     ))
-        .withColumn("window_txn_sum",
-                     F.sum("amount").over(
-                         account_window.rangeBetween(
-                             Window.unboundedPreceding, Window.currentRow
-                         )
-                     ))
+        .withColumn(
+            "window_txn_count",
+            F.count("*").over(
+                account_window.rangeBetween(
+                    Window.unboundedPreceding, Window.currentRow
+                )
+            ),
+        )
+        .withColumn(
+            "window_txn_sum",
+            F.sum("amount").over(
+                account_window.rangeBetween(
+                    Window.unboundedPreceding, Window.currentRow
+                )
+            ),
+        )
         # Rolling mean and std of amount
-        .withColumn("rolling_avg_amount",
-                     F.avg("amount").over(account_window))
-        .withColumn("rolling_std_amount",
-                     F.stddev("amount").over(account_window))
+        .withColumn("rolling_avg_amount", F.avg("amount").over(account_window))
+        .withColumn("rolling_std_amount", F.stddev("amount").over(account_window))
     )
 
     # Register haversine UDF
@@ -234,20 +249,25 @@ def compute_features_and_score(batch_df: DataFrame, batch_id: int) -> None:
     enriched = enriched.withColumn(
         "geo_distance_km",
         haversine_udf(
-            F.col("prev_lat"), F.col("prev_lng"),
-            F.col("location_lat"), F.col("location_lng"),
+            F.col("prev_lat"),
+            F.col("prev_lng"),
+            F.col("location_lat"),
+            F.col("location_lng"),
         ),
     )
 
     # Fill nulls for first transaction per account
     enriched = (
-        enriched
-        .withColumn("geo_distance_km",
-                     F.coalesce(F.col("geo_distance_km"), F.lit(0.0)))
-        .withColumn("rolling_std_amount",
-                     F.coalesce(F.col("rolling_std_amount"), F.lit(0.0)))
-        .withColumn("rolling_avg_amount",
-                     F.coalesce(F.col("rolling_avg_amount"), F.col("amount")))
+        enriched.withColumn(
+            "geo_distance_km", F.coalesce(F.col("geo_distance_km"), F.lit(0.0))
+        )
+        .withColumn(
+            "rolling_std_amount", F.coalesce(F.col("rolling_std_amount"), F.lit(0.0))
+        )
+        .withColumn(
+            "rolling_avg_amount",
+            F.coalesce(F.col("rolling_avg_amount"), F.col("amount")),
+        )
         .drop("prev_lat", "prev_lng")
     )
 
@@ -255,8 +275,9 @@ def compute_features_and_score(batch_df: DataFrame, batch_id: int) -> None:
     scored = enriched.withColumn(
         "fraud_score",
         # Velocity component: high count in window
-        F.when(F.col("window_txn_count") >= VELOCITY_THRESHOLD, F.lit(0.35))
-         .otherwise(F.lit(0.0))
+        F.when(F.col("window_txn_count") >= VELOCITY_THRESHOLD, F.lit(0.35)).otherwise(
+            F.lit(0.0)
+        )
         +
         # Amount anomaly: deviation from rolling mean
         F.when(
@@ -270,15 +291,15 @@ def compute_features_and_score(batch_df: DataFrame, batch_id: int) -> None:
         ).otherwise(F.lit(0.0))
         +
         # Geographic impossibility: large distance from previous txn
-        F.when(F.col("geo_distance_km") > GEO_DISTANCE_THRESHOLD, F.lit(0.30))
-         .otherwise(F.lit(0.0)),
+        F.when(
+            F.col("geo_distance_km") > GEO_DISTANCE_THRESHOLD, F.lit(0.30)
+        ).otherwise(F.lit(0.0)),
     )
 
     # Clamp score to [0, 1]
     scored = scored.withColumn(
         "fraud_score",
-        F.when(F.col("fraud_score") > 1.0, F.lit(1.0))
-         .otherwise(F.col("fraud_score")),
+        F.when(F.col("fraud_score") > 1.0, F.lit(1.0)).otherwise(F.col("fraud_score")),
     )
 
     # Flag alerts
@@ -296,6 +317,7 @@ def compute_features_and_score(batch_df: DataFrame, batch_id: int) -> None:
 # ---------------------------------------------------------------------------
 # Postgres sink (idempotent upserts)
 # ---------------------------------------------------------------------------
+
 
 def _get_pg_connection():
     """Create a psycopg2 connection to the warehouse."""
@@ -342,8 +364,12 @@ def _write_to_postgres(df: DataFrame) -> None:
                     row["fraud_type"],
                     int(row["window_txn_count"]) if row["window_txn_count"] else None,
                     float(row["window_txn_sum"]) if row["window_txn_sum"] else None,
-                    float(row["rolling_avg_amount"]) if row["rolling_avg_amount"] else None,
-                    float(row["rolling_std_amount"]) if row["rolling_std_amount"] else None,
+                    float(row["rolling_avg_amount"])
+                    if row["rolling_avg_amount"]
+                    else None,
+                    float(row["rolling_std_amount"])
+                    if row["rolling_std_amount"]
+                    else None,
                     float(row["geo_distance_km"]) if row["geo_distance_km"] else None,
                     float(row["fraud_score"]),
                     row["is_alert"],
@@ -426,7 +452,9 @@ def _build_alert_reason(row: Row) -> str:
         and row["rolling_std_amount"] > 0
         and row["rolling_avg_amount"]
     ):
-        z_score = (row["amount"] - row["rolling_avg_amount"]) / row["rolling_std_amount"]
+        z_score = (row["amount"] - row["rolling_avg_amount"]) / row[
+            "rolling_std_amount"
+        ]
         if z_score > AMOUNT_STD_THRESHOLD:
             reasons.append(f"Amount anomaly: {z_score:.1f} std devs above mean")
     if row["geo_distance_km"] and row["geo_distance_km"] > GEO_DISTANCE_THRESHOLD:
@@ -440,6 +468,7 @@ def _build_alert_reason(row: Row) -> str:
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main() -> None:
     """Entry point: start the streaming fraud scoring job."""
     logger.info("Starting Fraud Scoring Streaming Job")
@@ -452,8 +481,7 @@ def main() -> None:
 
     # Write stream using foreachBatch for custom Postgres sink
     query = (
-        transactions.writeStream
-        .foreachBatch(compute_features_and_score)
+        transactions.writeStream.foreachBatch(compute_features_and_score)
         .outputMode("append")
         .option("checkpointLocation", "/tmp/spark-checkpoints/fraud-scoring")
         .trigger(processingTime="10 seconds")

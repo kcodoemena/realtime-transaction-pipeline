@@ -148,12 +148,12 @@ def print_report(metrics: dict) -> None:
 
     if metrics["per_type"]:
         print("  Detection by Fraud Type:")
-        print(f"    {'Type':<25} {'Total':>7} {'Detected':>10} {'Missed':>8} {'Rate':>8}")
+        print(
+            f"    {'Type':<25} {'Total':>7} {'Detected':>10} {'Missed':>8} {'Rate':>8}"
+        )
         print("    " + "-" * 58)
         for row in metrics["per_type"]:
-            rate = (
-                row["detected"] / row["total"] * 100 if row["total"] > 0 else 0
-            )
+            rate = row["detected"] / row["total"] * 100 if row["total"] > 0 else 0
             print(
                 f"    {row['fraud_type']:<25} {row['total']:>7,} "
                 f"{row['detected']:>10,} {row['missed']:>8,} {rate:>7.1f}%"
